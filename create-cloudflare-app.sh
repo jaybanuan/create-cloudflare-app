@@ -63,10 +63,31 @@ sed -i -E 's/^( *plugins: *.*)(\].*)/\1, tailwindcss()\2/g' "${APP_NAME}/vite.co
 
 
 ##############################################################################
-# Hono
-# see https://hono.dev/
+# PWA Vite Plugin
+# see https://unplugin-pwa.netlify.app/guide/
 
-npm -C "${APP_NAME}" install hono
+npm -C "${APP_NAME}" install --save-dev vite-plugin-pwa
+
+
+# Configure vite.config.ts (Step 1/2)
+#   Before
+#     import ...
+#     import ...
+#   
+#   After
+#     import ...
+#     import ...
+#     import tailwindcss from '@tailwindcss/vite'
+sed -i -E -z 's#(.*import[^\n]*\n)#\1import { VitePWA } from "vite-plugin-pwa";\n#' "${APP_NAME}/vite.config.ts"
+
+
+# Configure vite.config.ts (Step 2/2)
+#   Before
+#     plugins: [...],
+#
+#   After
+#     plugins: [..., VitePWA({ registerType: 'autoUpdate' })],
+sed -i -E 's/^( *plugins: *.*)(\].*)/\1, VitePWA({ registerType: "autoUpdate" })\2/g' "${APP_NAME}/vite.config.ts"
 
 
 ##############################################################################
@@ -118,7 +139,8 @@ sed -i -E -z 's#(( +)plugins:[^\n]*\n)#\1\2environments: { worker: { build: { so
 
 
 # Create worker config file (wrangler.jsonc)
-sed "s/PLACEHOLDER/$(date +%Y-%m-%d)/g" <<'EOF' > "${APP_NAME}/wrangler.jsonc"
+# note: compatibility_date should be set in UTC
+sed "s/PLACEHOLDER/$(date -u +%Y-%m-%d)/g" <<'EOF' > "${APP_NAME}/wrangler.jsonc"
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "my-app",
@@ -158,7 +180,7 @@ cat << 'EOS' > "${APP_NAME}/tsconfig.worker.json"
 	"extends": "./tsconfig.node.json",
 	"compilerOptions": {
 		"tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
-		"types": ["@cloudflare/workers-types/2023-07-01", "vite/client"],
+		"types": ["@cloudflare/workers-types", "vite/client"],
 	},
 	"include": ["src/worker"],
 }
@@ -174,6 +196,13 @@ yq -i '.references += [{"path": "./tsconfig.worker.json"}]' "${APP_NAME}/tsconfi
 
 # add MUI libraries
 npm -C "${APP_NAME}" install @mui/material @emotion/react @emotion/styled
+
+
+##############################################################################
+# Hono
+# see https://hono.dev/
+
+npm -C "${APP_NAME}" install hono
 
 
 ##############################################################################
@@ -257,19 +286,6 @@ EOS
 ##############################################################################
 # generate worker source files
 # see https://developers.cloudflare.com/workers/vite-plugin/tutorial/
-
-# tsconfig.worker.json
-cat << 'EOS' > "${APP_NAME}/tsconfig.worker.json"
-{
-	"extends": "./tsconfig.node.json",
-	"compilerOptions": {
-		"tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
-		"types": ["@cloudflare/workers-types", "vite/client"],
-	},
-	"include": ["worker"],
-}
-EOS
-
 
 # create worker directory
 mkdir -p "${APP_NAME}/src/worker"
